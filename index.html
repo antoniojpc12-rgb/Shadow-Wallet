@@ -1,0 +1,1348 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shadow Wallet - Investir sem medo</title>
+    <!-- Tailwind CSS para estilos -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Babel para traduzir JSX no navegador -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <style>
+        /* Utilitários personalizados */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        
+        /* Animações personalizadas */
+        @keyframes bounce-in {
+            0% { transform: scale(0.9); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-bounce-in {
+            animation: bounce-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes fade-in {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .animate-fade-in {
+            animation: fade-in 0.5s ease-out;
+        }
+        @keyframes slide-up {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-slide-up {
+            animation: slide-up 0.4s ease-out;
+        }
+        @keyframes scale-up {
+            from { transform: scale(0.95); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        .animate-scale-up {
+            animation: scale-up 0.3s ease-out;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div id="root"></div>
+
+    <!-- Script principal com type="text/babel" para suportar JSX -->
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect, useRef } from 'https://esm.sh/react@18.2.0';
+        import ReactDOM from 'https://esm.sh/react-dom@18.2.0/client';
+        import { 
+            Wallet, BookOpen, User, ArrowUpRight, Scan, Info, Lock, CheckCircle, 
+            TrendingUp, X, Shield, Eye, Activity, LogOut, AlertTriangle, Mail, 
+            Key, ArrowLeft, Clock, CreditCard, Award, Moon, Sun, ChevronRight, 
+            FileText, PlayCircle, Star, MessageCircle, Headphones, Minus, Plus, 
+            DollarSign, Hash, Send, Search, Trash2, Banknote
+        } from 'https://esm.sh/lucide-react@0.263.1';
+
+        function ShadowWalletApp() {
+            // Estados Globais
+            const [isLoggedIn, setIsLoggedIn] = useState(false);
+            const [isRegistering, setIsRegistering] = useState(false);
+            const [isSimulationMode, setIsSimulationMode] = useState(true);
+            const [isDarkMode, setIsDarkMode] = useState(false);
+            const [showUserSummary, setShowUserSummary] = useState(false);
+            const [isPremium, setIsPremium] = useState(false); 
+            const [showCancelPremiumModal, setShowCancelPremiumModal] = useState(false);
+            const [showAddFundsModal, setShowAddFundsModal] = useState(false);
+            const [showWithdrawModal, setShowWithdrawModal] = useState(false); // NOVO: Modal Levantamento
+
+            // Estados da Carteira e Mercado
+            const [activeTab, setActiveTab] = useState('home');
+            
+            // Saldo inicial 50.000€ e Portfólio vazio
+            const [virtualBalance, setVirtualBalance] = useState(50000); 
+            const [virtualPortfolio, setVirtualPortfolio] = useState([]); 
+
+            const [realBalance, setRealBalance] = useState(0);
+            const [realPortfolio, setRealPortfolio] = useState([]); 
+
+            const [notification, setNotification] = useState(null);
+
+            // Estados para Modais
+            const [tradeModalOpen, setTradeModalOpen] = useState(false);
+            const [tradeType, setTradeType] = useState('buy'); 
+            const [selectedAsset, setSelectedAsset] = useState(null);
+            const [chatOpen, setChatOpen] = useState(false);
+
+            // Dados de Mercado
+            const marketData = [
+                { id: 1, name: 'S&P 500 (ETF)', symbol: 'VOO', price: 412.50, change: 1.2, risk: 'Baixo', type: 'etf' },
+                { id: 2, name: 'Apple Inc.', symbol: 'AAPL', price: 175.30, change: -0.5, risk: 'Médio', type: 'stock' },
+                { id: 3, name: 'Tesla, Inc.', symbol: 'TSLA', price: 240.10, change: 2.8, risk: 'Alto', type: 'stock' },
+                { id: 4, name: 'Certificados Aforro', symbol: 'CA', price: 1.00, change: 0.1, risk: 'Nulo', type: 'etf' },
+                { id: 5, name: 'Microsoft Corp.', symbol: 'MSFT', price: 330.20, change: 0.8, risk: 'Médio', type: 'stock' },
+            ];
+
+            // Determina qual portfólio está ativo
+            const activePortfolio = isSimulationMode ? virtualPortfolio : realPortfolio;
+
+            // Cálculo do Total Investido
+            const investedAmount = activePortfolio.reduce((acc, item) => {
+                const currentPrice = marketData.find(m => m.symbol === item.symbol)?.price || item.avgPrice;
+                return acc + (item.quantity * currentPrice);
+            }, 0);
+
+            // Abrir Modal de Trade
+            const openTradeModal = (asset, type) => {
+                setSelectedAsset(asset);
+                setTradeType(type);
+                setTradeModalOpen(true);
+            };
+
+            // Executar Trade
+            const executeTrade = (asset, quantity, cost, type) => {
+                const currentBalance = isSimulationMode ? virtualBalance : realBalance;
+                const setBalance = isSimulationMode ? setVirtualBalance : setRealBalance;
+                const setPortfolio = isSimulationMode ? setVirtualPortfolio : setRealPortfolio;
+                const currentPortfolioArray = isSimulationMode ? virtualPortfolio : realPortfolio;
+
+                if (!isSimulationMode && realBalance < cost && type === 'buy') {
+                    setNotification({ title: "Saldo Insuficiente", message: "Não tens fundos reais suficientes." });
+                    setTimeout(() => setNotification(null), 3000);
+                    return false;
+                }
+
+                if (type === 'buy') {
+                    if (currentBalance < cost) {
+                        setNotification({ title: "Saldo Insuficiente", message: "Não tens fundos suficientes." });
+                        setTimeout(() => setNotification(null), 3000);
+                        return false;
+                    }
+                    
+                    setBalance(prev => prev - cost);
+                    setPortfolio(prev => {
+                        const existing = prev.find(p => p.symbol === asset.symbol);
+                        if (existing) {
+                            return prev.map(p => p.symbol === asset.symbol ? { ...p, quantity: p.quantity + quantity } : p);
+                        }
+                        return [...prev, { ...asset, quantity, avgPrice: asset.price }];
+                    });
+                    
+                    const msg = isSimulationMode 
+                        ? `Adicionaste ${quantity.toFixed(4)} de ${asset.symbol} à carteira de treino.` 
+                        : `Ordem de compra executada: ${quantity.toFixed(4)} de ${asset.symbol}.`;
+
+                    setNotification({ title: isSimulationMode ? "Operação Simulada" : "Compra Realizada", message: msg });
+
+                } else {
+                    const existing = currentPortfolioArray.find(p => p.symbol === asset.symbol);
+                    if (!existing || existing.quantity < quantity) {
+                        setNotification({ title: "Erro na Venda", message: "Não tens quantidade suficiente." });
+                        setTimeout(() => setNotification(null), 3000);
+                        return false;
+                    }
+
+                    setBalance(prev => prev + cost);
+                    setPortfolio(prev => {
+                        if (Math.abs(existing.quantity - quantity) < 0.0001) {
+                            return prev.filter(p => p.symbol !== asset.symbol);
+                        }
+                        return prev.map(p => p.symbol === asset.symbol ? { ...p, quantity: p.quantity - quantity } : p);
+                    });
+
+                    setNotification({ title: "Venda Efetuada", message: `Vendeste ${quantity.toFixed(4)} de ${asset.symbol}` });
+                }
+                
+                setTimeout(() => setNotification(null), 3000);
+                setTradeModalOpen(false);
+                return true;
+            };
+
+            // Função para Liquidar Todo o Portfólio
+            const handleSellAllPortfolio = () => {
+                const currentPortfolioArray = isSimulationMode ? virtualPortfolio : realPortfolio;
+                
+                if (currentPortfolioArray.length === 0) return;
+
+                const totalValue = currentPortfolioArray.reduce((acc, item) => {
+                    const currentPrice = marketData.find(m => m.symbol === item.symbol)?.price || item.avgPrice;
+                    return acc + (item.quantity * currentPrice);
+                }, 0);
+
+                const setBalance = isSimulationMode ? setVirtualBalance : setRealBalance;
+                const setPortfolio = isSimulationMode ? setVirtualPortfolio : setRealPortfolio;
+
+                setBalance(prev => prev + totalValue);
+                setPortfolio([]);
+                
+                setNotification({ 
+                    title: "Portfólio Liquidado", 
+                    message: `Vendeste tudo por €${totalValue.toFixed(2)}` 
+                });
+                setTimeout(() => setNotification(null), 3000);
+            };
+
+            // Função para Cancelar Premium
+            const handleCancelPremium = () => {
+                setIsPremium(false);
+                setShowCancelPremiumModal(false);
+                setShowUserSummary(false);
+                setNotification({
+                    title: "Plano Cancelado",
+                    message: "Voltaste ao plano Básico. As funcionalidades foram bloqueadas."
+                });
+                setTimeout(() => setNotification(null), 4000);
+            };
+
+            // Função para Adicionar Fundos Reais
+            const handleAddRealFunds = (amount) => {
+                setRealBalance(prev => prev + amount);
+                setShowAddFundsModal(false);
+                setNotification({
+                    title: "Depósito Realizado",
+                    message: `Adicionaste €${amount.toLocaleString()} à tua conta real.`
+                });
+                setTimeout(() => setNotification(null), 3000);
+            };
+
+            // Função para Levantar Fundos Reais (NOVO)
+            const handleWithdrawFunds = (amount) => {
+                if (realBalance < amount) {
+                    setNotification({ title: "Erro", message: "Saldo insuficiente para levantamento." });
+                    setTimeout(() => setNotification(null), 3000);
+                    return;
+                }
+                
+                setRealBalance(prev => prev - amount);
+                setShowWithdrawModal(false);
+                setShowUserSummary(false);
+                setNotification({
+                    title: "Levantamento Efetuado",
+                    message: `Transferência de €${amount.toLocaleString()} iniciada para a tua conta bancária.`
+                });
+                setTimeout(() => setNotification(null), 3000);
+            };
+
+            // Renderização condicional das Tabs
+            const renderContent = () => {
+                switch (activeTab) {
+                case 'home':
+                    return React.createElement(Dashboard, {
+                            balance: isSimulationMode ? virtualBalance : realBalance,
+                            invested: isSimulationMode ? investedAmount : 0,
+                            portfolio: activePortfolio,
+                            isSimulation: isSimulationMode,
+                            isDark: isDarkMode,
+                            marketData: marketData,
+                            onTrade: openTradeModal,
+                            onSellAllPortfolio: handleSellAllPortfolio
+                        });
+                case 'market':
+                    return React.createElement(MarketPlace, {
+                            marketData: marketData,
+                            portfolio: activePortfolio,
+                            onTrade: openTradeModal,
+                            isSimulation: isSimulationMode,
+                            isDark: isDarkMode
+                        });
+                case 'translator': 
+                    return React.createElement(Translator, { isDark: isDarkMode });
+                case 'library': 
+                    return React.createElement(Library, { isDark: isDarkMode, isPremium: isPremium });
+                case 'profile':
+                    return React.createElement(Profile, {
+                        isSimulationMode: isSimulationMode,
+                        setIsSimulationMode: setIsSimulationMode,
+                        isDarkMode: isDarkMode,
+                        setIsDarkMode: setIsDarkMode,
+                        isPremium: isPremium,
+                        setIsPremium: setIsPremium,
+                        openChat: () => setChatOpen(true)
+                    });
+                default:
+                    return React.createElement(Dashboard, {
+                            balance: virtualBalance,
+                            invested: investedAmount,
+                            portfolio: activePortfolio,
+                            isSimulation: isSimulationMode,
+                            isDark: isDarkMode,
+                            marketData: marketData,
+                            onTrade: openTradeModal,
+                            onSellAllPortfolio: handleSellAllPortfolio
+                        });
+                }
+            };
+
+            // --- ECRÃ DE LOGIN / REGISTO ---
+            if (!isLoggedIn) {
+                return (
+                <div className="flex flex-col h-screen bg-purple-950 font-sans text-white max-w-md mx-auto shadow-2xl overflow-hidden relative p-8 justify-center animate-fade-in">
+                    <div className="absolute top-0 right-0 w-64 h-64 bg-purple-600/20 rounded-full -mr-20 -mt-20 blur-3xl"></div>
+                    <div className="absolute bottom-0 left-0 w-40 h-40 bg-indigo-600/20 rounded-full -ml-10 -mb-10 blur-3xl"></div>
+
+                    <div className="relative z-10 w-full text-center space-y-6">
+                    <div className="mb-8 flex flex-col items-center">
+                        {/* Logo Texto + Ícone */}
+                        <div className="flex items-center gap-3 mb-2">
+                            <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/30 transform -rotate-3">
+                                <TrendingUp size={28} className="text-purple-600" />
+                            </div>
+                            <h1 className="text-3xl font-black tracking-tighter">SHADOW WALLET</h1>
+                        </div>
+                        <p className="text-purple-300 text-sm">
+                            {isRegistering ? "Junta-te à sombra. Cria a tua conta." : "Investir sem medo"}
+                        </p>
+                    </div>
+
+                    <form 
+                        className="space-y-4" 
+                        onSubmit={(e) => { 
+                        e.preventDefault(); 
+                        if (isRegistering) {
+                            setIsRegistering(false);
+                        } else {
+                            setIsLoggedIn(true);
+                        }
+                        }}
+                    >
+                        <div className="bg-white/5 border border-purple-500/30 rounded-xl p-3 flex items-center gap-3 focus-within:bg-white/10 focus-within:border-purple-400 transition-colors">
+                            <Mail size={18} className="text-purple-300" />
+                            <input type="text" placeholder="Email ou Utilizador" className="bg-transparent border-none outline-none text-sm w-full placeholder-purple-400/50" required />
+                        </div>
+                        
+                        <div className="bg-white/5 border border-purple-500/30 rounded-xl p-3 flex items-center gap-3 focus-within:bg-white/10 focus-within:border-purple-400 transition-colors">
+                            <Key size={18} className="text-purple-300" />
+                            <input type="password" placeholder="Palavra-passe" className="bg-transparent border-none outline-none text-sm w-full placeholder-purple-400/50" required />
+                        </div>
+
+                        {isRegistering && (
+                            <div className="bg-white/5 border border-purple-500/30 rounded-xl p-3 flex items-center gap-3 focus-within:bg-white/10 focus-within:border-purple-400 transition-colors animate-fade-in-up">
+                                <Lock size={18} className="text-purple-300" />
+                                <input type="password" placeholder="Repetir palavra-passe" className="bg-transparent border-none outline-none text-sm w-full placeholder-purple-400/50" required />
+                            </div>
+                        )}
+                        
+                        <button className="w-full bg-white text-purple-900 font-bold py-3.5 rounded-xl shadow-lg hover:bg-purple-100 transition-colors active:scale-95 mt-2">
+                            {isRegistering ? "Finalizar Registo" : "Entrar"}
+                        </button>
+                    </form>
+                    
+                    {isRegistering ? (
+                        <button 
+                            onClick={() => setIsRegistering(false)}
+                            className="w-full bg-transparent border-2 border-purple-500/30 text-purple-200 font-bold py-3.5 rounded-xl hover:bg-purple-900/50 hover:text-white transition-all active:scale-95 flex items-center justify-center gap-2"
+                        >
+                            <ArrowLeft size={16} /> Voltar ao Login
+                        </button>
+                    ) : (
+                        <button 
+                            onClick={() => setIsRegistering(true)}
+                            className="w-full bg-transparent border-2 border-purple-500/30 text-purple-200 font-bold py-3.5 rounded-xl hover:bg-purple-900/50 hover:text-white transition-all active:scale-95"
+                        >
+                            Criar Conta
+                        </button>
+                    )}
+
+                    {!isRegistering && (
+                            <button className="text-xs text-purple-300 hover:text-white transition-colors underline decoration-purple-500/50 underline-offset-4 pt-2">
+                                Esqueceste a palavra-passe?
+                            </button>
+                    )}
+                    </div>
+                </div>
+                );
+            }
+
+            // Cores de fundo
+            const getAppBackground = () => {
+                if (isDarkMode) return 'bg-slate-950 border-slate-800 text-white';
+                return isSimulationMode 
+                    ? 'bg-purple-50 border-purple-200 text-purple-900' 
+                    : 'bg-slate-50 border-slate-200 text-slate-900';
+            };
+
+            const getHeaderBackground = () => {
+                if (isDarkMode) return 'bg-slate-900 text-white shadow-slate-900/50';
+                return 'bg-white shadow-sm';
+            };
+
+            // --- APP PRINCIPAL ---
+            return (
+                <div className={`flex flex-col h-screen font-sans max-w-md mx-auto shadow-2xl overflow-hidden relative border-x transition-colors duration-500 ${getAppBackground()}`}>
+                
+                {/* Notificação */}
+                {notification && (
+                    <div className={`absolute top-6 left-4 right-4 text-white p-4 rounded-xl shadow-xl z-50 animate-bounce-in flex items-center gap-3 backdrop-blur-md
+                        ${isSimulationMode ? 'bg-purple-600 shadow-purple-900/20' : 'bg-slate-800 shadow-slate-900/20'}
+                    `}>
+                    <div className="bg-white/20 p-2 rounded-full">
+                        <CheckCircle size={20} className="text-white" />
+                    </div>
+                    <div>
+                        <h4 className="font-bold text-sm">{notification.title}</h4>
+                        <p className="text-xs opacity-90">{notification.message}</p>
+                    </div>
+                    </div>
+                )}
+
+                {/* --- MENU RESUMO DE UTILIZADOR --- */}
+                {showUserSummary && (
+                    <div className="absolute inset-0 z-40 bg-black/50 backdrop-blur-sm" onClick={() => setShowUserSummary(false)}>
+                        <div 
+                            className={`absolute top-20 right-4 w-72 rounded-2xl shadow-2xl border p-5 animate-scale-in origin-top-right
+                                ${isDarkMode ? 'bg-slate-900 border-slate-700 text-white' : 'bg-white border-purple-100'}
+                            `}
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className={`flex items-center gap-3 mb-4 pb-4 border-b ${isDarkMode ? 'border-slate-800' : 'border-purple-50'}`}>
+                                <div className="w-12 h-12 rounded-full bg-gradient-to-br from-purple-100 to-indigo-100 flex items-center justify-center text-purple-600 border border-purple-200">
+                                    <User size={24} />
+                                </div>
+                                <div>
+                                    <h4 className="font-bold">Utilizador Beta</h4>
+                                    <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${isPremium ? 'bg-amber-100 text-amber-700' : 'bg-purple-100 text-purple-700'}`}>
+                                        {isPremium ? "Membro Premium" : "Membro Básico"}
+                                    </span>
+                                </div>
+                            </div>
+                            {/* Stats */}
+                            <div className="space-y-3 mb-6 text-sm opacity-80">
+                                <div className="flex justify-between"><span>Plano</span><span className="font-bold">{isPremium ? "Premium" : "Grátis"}</span></div>
+                                <div className="flex justify-between">
+                                    <span>Lucro Total</span>
+                                    <span className="font-bold text-emerald-500">
+                                        {isSimulationMode ? `+€${Math.max(0, (investedAmount + virtualBalance) - 50000).toFixed(2)}` : "€0.00"}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* Botão de Levantar Fundos (SÓ NO MODO REAL) */}
+                            {!isSimulationMode && (
+                                <button 
+                                    onClick={() => { setShowUserSummary(false); setShowWithdrawModal(true); }}
+                                    className={`w-full text-xs font-bold py-3 mb-3 rounded-xl flex items-center justify-center gap-2 transition-colors
+                                        ${isDarkMode ? 'bg-slate-800 text-emerald-500 hover:bg-slate-700' : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'}
+                                    `}
+                                >
+                                    <Banknote size={14} /> Levantar Fundos
+                                </button>
+                            )}
+
+                            {/* Botão de Cancelar Premium */}
+                            {isPremium && (
+                                <button 
+                                    onClick={() => setShowCancelPremiumModal(true)}
+                                    className={`w-full text-xs font-bold py-3 mb-3 rounded-xl flex items-center justify-center gap-2 transition-colors
+                                        ${isDarkMode ? 'bg-slate-800 text-amber-500 hover:bg-slate-700' : 'bg-amber-50 text-amber-600 hover:bg-amber-100'}
+                                    `}
+                                >
+                                    <X size={14} /> Cancelar Premium
+                                </button>
+                            )}
+
+                            <button 
+                                onClick={() => { setIsLoggedIn(false); setShowUserSummary(false); }}
+                                className={`w-full text-xs font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-colors
+                                    ${isDarkMode ? 'bg-slate-800 text-rose-400 hover:bg-slate-700' : 'bg-rose-50 text-rose-600 hover:bg-rose-100'}
+                                `}
+                            >
+                                <LogOut size={14} /> Terminar Sessão
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {/* --- MODAL ADICIONAR FUNDOS --- */}
+                {showAddFundsModal && (
+                    <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-scale-up" onClick={() => setShowAddFundsModal(false)}>
+                        <div className={`w-full max-w-xs rounded-3xl p-6 ${isDarkMode ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`} onClick={(e) => e.stopPropagation()}>
+                            <div className="flex justify-between items-center mb-4">
+                                <h3 className="text-xl font-bold">Adicionar Fundos</h3>
+                                <button onClick={() => setShowAddFundsModal(false)}><X size={20}/></button>
+                            </div>
+                            <p className="text-sm opacity-60 mb-6">Carrega a tua conta real para começares a investir.</p>
+                            
+                            <div className="space-y-3">
+                                <button onClick={() => handleAddRealFunds(100)} className="w-full py-3 font-bold rounded-xl border border-emerald-500 text-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors">+ €100</button>
+                                <button onClick={() => handleAddRealFunds(500)} className="w-full py-3 font-bold rounded-xl border border-emerald-500 text-emerald-500 hover:bg-emerald-500 hover:text-white transition-colors">+ €500</button>
+                                <button onClick={() => handleAddRealFunds(1000)} className="w-full py-3 font-bold rounded-xl bg-emerald-500 text-white hover:bg-emerald-600 transition-colors">+ €1,000</button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* --- MODAL LEVANTAR FUNDOS (NOVO) --- */}
+                {showWithdrawModal && (
+                    <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-scale-up" onClick={() => setShowWithdrawModal(false)}>
+                        <div className={`w-full max-w-xs rounded-3xl p-6 ${isDarkMode ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`} onClick={(e) => e.stopPropagation()}>
+                            <div className="flex justify-between items-center mb-4">
+                                <h3 className="text-xl font-bold">Levantar Fundos</h3>
+                                <button onClick={() => setShowWithdrawModal(false)}><X size={20}/></button>
+                            </div>
+                            <p className="text-sm opacity-60 mb-6">Saldo Disponível: €{realBalance.toLocaleString()}</p>
+                            
+                            <div className="space-y-3">
+                                <button onClick={() => handleWithdrawFunds(100)} className="w-full py-3 font-bold rounded-xl border border-purple-500 text-purple-500 hover:bg-purple-500 hover:text-white transition-colors">€100</button>
+                                <button onClick={() => handleWithdrawFunds(500)} className="w-full py-3 font-bold rounded-xl border border-purple-500 text-purple-500 hover:bg-purple-500 hover:text-white transition-colors">€500</button>
+                                <button onClick={() => handleWithdrawFunds(realBalance)} className="w-full py-3 font-bold rounded-xl bg-purple-600 text-white hover:bg-purple-700 transition-colors">Todo o Saldo</button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* --- MODAL CONFIRMAÇÃO CANCELAR PREMIUM --- */}
+                {showCancelPremiumModal && (
+                    <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-scale-up" onClick={() => setShowCancelPremiumModal(false)}>
+                        <div className={`w-full max-w-xs rounded-3xl p-6 text-center ${isDarkMode ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`} onClick={(e) => e.stopPropagation()}>
+                            <div className="w-16 h-16 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                                <AlertTriangle size={32} />
+                            </div>
+                            <h3 className="text-xl font-bold mb-2">Cancelar Premium?</h3>
+                            <p className="text-sm opacity-60 mb-6 leading-relaxed">
+                                Vais perder acesso imediato ao <strong>chat com especialistas</strong>, <strong>biblioteca exclusiva</strong> e <strong>dados em tempo real</strong>.
+                            </p>
+                            
+                            <div className="flex flex-col gap-3">
+                                <button 
+                                    onClick={() => setShowCancelPremiumModal(false)} 
+                                    className="w-full py-3 font-bold rounded-xl bg-purple-600 text-white hover:bg-purple-700"
+                                >
+                                    Manter Benefícios
+                                </button>
+                                <button 
+                                    onClick={handleCancelPremium}
+                                    className={`w-full py-3 font-bold rounded-xl bg-transparent border-2 border-slate-200 hover:bg-slate-100 transition-colors ${isDarkMode ? 'border-slate-700 hover:bg-slate-800 text-slate-300' : 'text-slate-500'}`}
+                                >
+                                    Confirmar Cancelamento
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Header Atualizado */}
+                <header className={`px-6 pt-12 pb-6 flex justify-between items-center z-10 sticky top-0 transition-colors ${getHeaderBackground()}`}>
+                    <div className="flex flex-col justify-center">
+                    {/* LOGÓTIPO EM TEXTO + ÍCONE */}
+                    <div className={`flex items-center gap-2 mb-1 ${isDarkMode ? 'text-white' : (isSimulationMode ? 'text-purple-900' : 'text-slate-900')}`}>
+                        <h1 className="text-2xl font-black tracking-tighter">SHADOW WALLET</h1>
+                        <TrendingUp className={`${isDarkMode ? 'text-white' : (isSimulationMode ? 'text-purple-600' : 'text-slate-600')}`} size={24} />
+                    </div>
+                    
+                    {isSimulationMode ? (
+                        <p className="text-[10px] text-purple-400 font-bold tracking-widest uppercase flex items-center gap-1">
+                            <span className="w-2 h-2 rounded-full bg-purple-500 animate-pulse"></span>
+                            Simulação Ativa • Risco Zero
+                        </p>
+                    ) : (
+                        <p className="text-[10px] text-rose-500 font-bold tracking-widest uppercase flex items-center gap-1">
+                            <AlertTriangle size={10} />
+                            Simulação Desativada • Risco Real
+                        </p>
+                    )}
+                    </div>
+                    
+                    <div className="flex items-center gap-3">
+                        {/* BOTÃO DE ADICIONAR SALDO (SÓ NO MODO REAL) */}
+                        {!isSimulationMode && (
+                            <button 
+                                onClick={() => setShowAddFundsModal(true)}
+                                className={`w-10 h-10 rounded-full border flex items-center justify-center transition-all cursor-pointer ${isDarkMode ? 'bg-emerald-900/30 border-emerald-700 text-emerald-400 hover:bg-emerald-900/50' : 'bg-emerald-50 border-emerald-200 text-emerald-600 hover:bg-emerald-100'}`}
+                            >
+                                <Plus size={20} />
+                            </button>
+                        )}
+                        
+                        <div 
+                            onClick={() => setShowUserSummary(!showUserSummary)}
+                            className={`w-10 h-10 rounded-full border flex items-center justify-center transition-all cursor-pointer relative z-50
+                            ${showUserSummary ? 'ring-2 ring-purple-400 ring-offset-2' : ''}
+                            ${isDarkMode ? 'bg-slate-800 border-slate-700 hover:bg-slate-700' : (isSimulationMode ? 'bg-purple-50 border-purple-200 hover:bg-purple-100' : 'bg-slate-50 border-slate-200 hover:bg-slate-100')}
+                        `}>
+                            <User size={20} className={isSimulationMode ? 'text-purple-600' : 'text-slate-600'} />
+                        </div>
+                    </div>
+                </header>
+
+                {/* Conteúdo Principal */}
+                <main className="flex-1 overflow-y-auto pb-24 scroll-smooth">
+                    {renderContent()}
+                </main>
+
+                {/* Bottom Navigation */}
+                <nav className={`fixed bottom-0 max-w-md w-full backdrop-blur-lg border-t px-6 py-4 flex justify-between items-center z-20 transition-colors
+                    ${isDarkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white/90'}
+                    ${!isDarkMode && (isSimulationMode ? 'border-purple-200' : 'border-slate-200')}
+                `}>
+                    <NavItem icon={React.createElement(ArrowUpRight, {size: 22})} label="Carteira" active={activeTab === 'home'} onClick={() => setActiveTab('home')} isSim={isSimulationMode} isDark={isDarkMode} />
+                    <NavItem icon={React.createElement(TrendingUp, {size: 22})} label="Mercado" active={activeTab === 'market'} onClick={() => setActiveTab('market')} isSim={isSimulationMode} isDark={isDarkMode} />
+                    
+                    {/* Botão Central */}
+                    <div className="group relative -mt-8">
+                        <div className={`absolute inset-0 rounded-full blur opacity-40 group-hover:opacity-60 transition-opacity ${isSimulationMode ? 'bg-purple-400' : 'bg-slate-400'}`}></div>
+                        <div 
+                            className={`w-14 h-14 rounded-full flex items-center justify-center text-white transform group-active:scale-95 transition-all cursor-pointer shadow-lg relative z-10 border-4 
+                                ${isDarkMode ? 'bg-slate-800 border-slate-900' : (isSimulationMode ? 'bg-purple-600 border-purple-50' : 'bg-slate-900 border-slate-50')}
+                            `} 
+                            onClick={() => setActiveTab('translator')}
+                        >
+                            <Scan size={24} />
+                        </div>
+                    </div>
+
+                    <NavItem icon={React.createElement(BookOpen, {size: 22})} label="Biblioteca" active={activeTab === 'library'} onClick={() => setActiveTab('library')} isSim={isSimulationMode} isDark={isDarkMode} />
+                    <NavItem icon={React.createElement(User, {size: 22})} label="Perfil" active={activeTab === 'profile'} onClick={() => setActiveTab('profile')} isSim={isSimulationMode} isDark={isDarkMode} />
+                </nav>
+
+                {/* --- MODAIS --- */}
+                {tradeModalOpen && selectedAsset && (
+                    <TradeModal 
+                        asset={selectedAsset} 
+                        type={tradeType}
+                        onClose={() => setTradeModalOpen(false)}
+                        onExecute={executeTrade}
+                        isDark={isDarkMode}
+                        portfolio={activePortfolio} // Passa o portfólio ativo para verificar vendas
+                    />
+                )}
+
+                {chatOpen && (
+                    <ExpertChat onClose={() => setChatOpen(false)} isDark={isDarkMode} />
+                )}
+
+                </div>
+            );
+        }
+
+        // Componentes Auxiliares (NavItem, Dashboard, MarketPlace, etc.)
+
+        const NavItem = ({ icon, label, active, onClick, isSim, isDark }) => {
+            let activeColor = isSim ? 'text-purple-900' : 'text-slate-900';
+            let activeFill = isSim ? 'fill-purple-200' : 'fill-slate-200';
+            let inactiveColor = 'text-gray-400';
+            let hoverColor = isSim ? 'hover:text-purple-600' : 'hover:text-slate-600';
+
+            if (isDark) {
+                activeColor = 'text-white';
+                activeFill = isSim ? 'fill-purple-500' : 'fill-slate-500';
+                inactiveColor = 'text-slate-600';
+                hoverColor = 'hover:text-slate-300';
+            }
+
+            return React.createElement('button', {
+                onClick: onClick,
+                className: `flex flex-col items-center gap-1.5 transition-all duration-300 w-16 ${active ? `${activeColor} translate-y-[-2px]` : `${inactiveColor} ${hoverColor}`}`
+            }, [
+                React.cloneElement(icon, { 
+                    key: 'icon',
+                    strokeWidth: active ? 2.5 : 2,
+                    fill: active ? "currentColor" : "none",
+                    className: active ? `${activeColor} ${activeFill}` : inactiveColor
+                }),
+                React.createElement('span', { key: 'label', className: `text-[10px] font-bold tracking-wide ${active ? 'opacity-100' : 'opacity-70'}` }, label)
+            ]);
+        };
+
+        const FilterChip = ({ label, active, onClick, isSim, isDark }) => {
+            let activeClass = isSim ? 'bg-purple-900 text-white' : 'bg-slate-900 text-white';
+            let inactiveClass = 'bg-white border border-gray-200 text-gray-500';
+
+            if (isDark) {
+                activeClass = 'bg-slate-700 text-white';
+                inactiveClass = 'bg-slate-900 border border-slate-800 text-slate-400';
+            }
+            
+            return React.createElement('button', {
+                onClick: onClick,
+                className: `px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${active ? activeClass : inactiveClass}`
+            }, label);
+        };
+
+        const Dashboard = ({ balance, invested, portfolio, isSimulation, isDark, onTrade, marketData, onSellAllPortfolio }) => {
+            const [showFullChart, setShowFullChart] = useState(false);
+            const [showConfirmSellAll, setShowConfirmSellAll] = useState(false);
+            const total = balance + invested;
+            const healthScore = 68; 
+
+            const theme = {
+                bgMain: isDark ? 'bg-slate-800' : (isSimulation ? 'bg-purple-900' : 'bg-slate-900'),
+                shadow: isSimulation ? 'shadow-purple-900/20' : 'shadow-slate-900/20',
+                accentText: isSimulation ? 'text-purple-300' : 'text-slate-400',
+                accentBg: isSimulation ? 'bg-purple-500/10 border-purple-500/20' : 'bg-slate-700/50 border-slate-600',
+                chartLine: isSimulation ? '#9333ea' : '#10b981', 
+                cardBg: isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-gray-100',
+                textMain: isDark ? 'text-white' : 'text-gray-900',
+                textSub: isDark ? 'text-slate-400' : 'text-gray-500'
+            };
+
+            return (
+                <div className="px-6 py-6 space-y-6 animate-fade-in relative">
+                     {/* MODAL DE CONFIRMAÇÃO DE VENDA DE PORTFÓLIO */}
+                     {showConfirmSellAll && (
+                        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-scale-up" onClick={() => setShowConfirmSellAll(false)}>
+                            <div className={`w-full max-w-xs rounded-3xl p-6 text-center ${isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`} onClick={(e) => e.stopPropagation()}>
+                                <div className="w-16 h-16 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                                    <AlertTriangle size={32} />
+                                </div>
+                                <h3 className="text-xl font-bold mb-2">Liquidar Tudo?</h3>
+                                <p className="text-sm opacity-60 mb-6">Vais vender todos os teus ativos atuais. Esta ação é irreversível.</p>
+                                
+                                <div className="flex gap-3">
+                                    <button onClick={() => setShowConfirmSellAll(false)} className="flex-1 py-3 font-bold rounded-xl bg-slate-200 text-slate-600">Cancelar</button>
+                                    <button 
+                                        onClick={() => { onSellAllPortfolio(); setShowConfirmSellAll(false); }}
+                                        className="flex-1 py-3 font-bold rounded-xl bg-rose-500 text-white hover:bg-rose-600"
+                                    >
+                                        Vender
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* GRÁFICO EXPANDIDO (MODAL) */}
+                    {showFullChart && (
+                        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-scale-up" onClick={() => setShowFullChart(false)}>
+                            <div className={`w-full h-[80vh] rounded-3xl p-6 relative flex flex-col ${isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`} onClick={(e) => e.stopPropagation()}>
+                                <div className="flex justify-between items-start mb-6">
+                                    <div>
+                                        <h3 className="text-2xl font-bold">Resumo da Carteira</h3>
+                                        <p className="text-sm opacity-60">Visualização em Tempo Real</p>
+                                    </div>
+                                    <button onClick={() => setShowFullChart(false)} className="p-2 rounded-full hover:bg-black/10 transition-colors">
+                                        <X size={24} />
+                                    </button>
+                                </div>
+                                
+                                <div className="grid grid-cols-2 gap-4 mb-6">
+                                    <div className={`p-4 rounded-2xl ${isDark ? 'bg-slate-800' : 'bg-slate-50'}`}>
+                                        <p className="text-xs opacity-60 mb-1">Saldo Líquido</p>
+                                        <p className="text-xl font-bold">€{balance.toLocaleString()}</p>
+                                    </div>
+                                    <div className={`p-4 rounded-2xl ${isDark ? 'bg-slate-800' : 'bg-purple-50 text-purple-900'}`}>
+                                        <p className="text-xs opacity-60 mb-1">Investido</p>
+                                        <p className="text-xl font-bold">€{invested.toLocaleString()}</p>
+                                    </div>
+                                </div>
+                                
+                                <div className="flex-1 w-full relative flex items-end px-4 gap-2">
+                                    {[...Array(10)].map((_, i) => (
+                                        <div 
+                                            key={i} 
+                                            className={`flex-1 rounded-t-lg transition-all duration-500 ${isSimulation ? 'bg-purple-500' : 'bg-slate-500'}`}
+                                            style={{ 
+                                                height: `${Math.min(100, Math.max(10, (total / 15000) * 100 * Math.random() + 20))}%`, 
+                                                opacity: (i+1)/10 
+                                            }} 
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Card Principal */}
+                    <div className={`${theme.bgMain} rounded-[2rem] p-6 text-white shadow-2xl ${theme.shadow} relative overflow-hidden group transition-colors duration-500`}>
+                        <div className={`absolute top-0 right-0 w-64 h-64 rounded-full -mr-20 -mt-20 blur-3xl opacity-20 ${isSimulation ? 'bg-purple-600' : 'bg-emerald-600'}`}></div>
+                        
+                        <div className="relative z-10">
+                            <div className="flex justify-between items-start mb-8">
+                                <div>
+                                    <p className={`${theme.accentText} text-xs font-bold tracking-wider uppercase mb-1 flex items-center gap-2`}>
+                                        <Shield size={12} /> {isSimulation ? "Saldo Simulado" : "Saldo Real"}
+                                    </p>
+                                    <h2 className="text-4xl font-black tracking-tight">€{total.toLocaleString()}</h2>
+                                </div>
+                                <div className={`${theme.accentBg} border backdrop-blur-sm px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1`}>
+                                    <ArrowUpRight size={14} /> +2.4%
+                                </div>
+                            </div>
+                             <div className="grid grid-cols-2 gap-3">
+                                <div className="bg-white/5 border border-white/10 rounded-xl p-3 backdrop-blur-md hover:bg-white/10 transition-colors">
+                                    <div className="flex items-center gap-2 mb-1 opacity-60">
+                                        <Wallet size={12} />
+                                        <p className="text-xs">Líquido</p>
+                                    </div>
+                                    <p className="font-bold text-lg">€{balance.toLocaleString()}</p>
+                                </div>
+                                <div className={`border rounded-xl p-3 backdrop-blur-md ${isSimulation ? 'bg-purple-500/20 border-purple-500/20' : 'bg-slate-700/30 border-slate-600'}`}>
+                                    <div className="flex items-center gap-2 mb-1 opacity-80">
+                                        <Activity size={12} />
+                                        <p className="text-xs">Investido</p>
+                                    </div>
+                                    <p className="font-bold text-lg opacity-90">€{invested.toLocaleString()}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Secção Os teus Ativos */}
+                    <div>
+                        <div className="flex justify-between items-end mb-3">
+                            <h3 className={`text-sm font-bold uppercase tracking-wider flex items-center gap-2 ${theme.textSub}`}>
+                                Os teus Ativos
+                            </h3>
+                            {portfolio.length > 0 && (
+                                <button 
+                                    onClick={() => setShowConfirmSellAll(true)}
+                                    className="text-[10px] font-bold text-rose-500 flex items-center gap-1 hover:bg-rose-50 px-2 py-1 rounded transition-colors"
+                                >
+                                    <Trash2 size={12} /> Liquidar Portfólio
+                                </button>
+                            )}
+                        </div>
+                        
+                        <div className="space-y-3">
+                            {portfolio.length === 0 ? (
+                                <div className={`p-6 text-center rounded-2xl border border-dashed ${isDark ? 'border-slate-800 text-slate-600' : 'border-gray-300 text-gray-400'}`}>
+                                    <p className="text-sm">Ainda não tens ativos.</p>
+                                </div>
+                            ) : (
+                                portfolio.map(asset => {
+                                    const marketAsset = marketData.find(m => m.symbol === asset.symbol);
+                                    const currentPrice = marketAsset ? marketAsset.price : asset.avgPrice;
+                                    const totalValue = asset.quantity * currentPrice;
+
+                                    return (
+                                        <div key={asset.id} className={`${theme.cardBg} p-4 rounded-xl border shadow-sm flex items-center justify-between`}>
+                                            <div className="flex items-center gap-4">
+                                                <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs ${isDark ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700'}`}>
+                                                    {asset.symbol}
+                                                </div>
+                                                <div>
+                                                    <h4 className={`font-bold text-sm ${theme.textMain}`}>{asset.name || asset.symbol}</h4>
+                                                    <p className="text-xs opacity-60">{asset.quantity.toFixed(4)} unidades</p>
+                                                </div>
+                                            </div>
+                                            <div className="text-right">
+                                                <p className={`font-bold text-sm ${theme.textMain}`}>€{totalValue.toFixed(2)}</p>
+                                                <button 
+                                                    onClick={() => onTrade({ ...asset, price: currentPrice }, 'sell')}
+                                                    className="text-[10px] font-bold text-rose-500 bg-rose-50 px-2 py-1 rounded mt-1 hover:bg-rose-100 transition-colors"
+                                                >
+                                                    Vender
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )
+                                })
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Gráfico Simples */}
+                    <div>
+                        <div className="flex justify-between items-end mb-3">
+                            <h3 className={`text-sm font-bold uppercase tracking-wider ${theme.textSub}`}>Performance (30d)</h3>
+                            <button 
+                                onClick={() => setShowFullChart(true)}
+                                className={`text-xs font-bold px-2 py-1 rounded transition-colors active:scale-95 ${isDark ? 'bg-slate-800 text-purple-400 hover:bg-slate-700' : (isSimulation ? 'text-purple-600 bg-purple-50 hover:bg-purple-100' : 'text-slate-600 bg-slate-100 hover:bg-slate-200')}`}
+                            >
+                                Vista Detalhada
+                            </button>
+                        </div>
+                        
+                        <div className={`h-44 w-full rounded-2xl border shadow-sm p-0 overflow-hidden relative group ${theme.cardBg}`}>
+                            <div className="absolute inset-0 grid grid-rows-4 w-full h-full">
+                                <div className={`border-b ${isDark ? 'border-slate-800' : 'border-gray-50'}`}></div>
+                                <div className={`border-b ${isDark ? 'border-slate-800' : 'border-gray-50'}`}></div>
+                                <div className={`border-b ${isDark ? 'border-slate-800' : 'border-gray-50'}`}></div>
+                            </div>
+
+                            <svg className="absolute inset-0 w-full h-full pt-8 pb-0 overflow-visible" preserveAspectRatio="none">
+                                <defs>
+                                <linearGradient id="gradientGraph" x1="0%" y1="0%" x2="0%" y2="100%">
+                                    <stop offset="0%" stopColor={theme.chartLine} stopOpacity="0.2" />
+                                    <stop offset="100%" stopColor={theme.chartLine} stopOpacity="0" />
+                                </linearGradient>
+                                </defs>
+                                <path d="M0,100 C50,90 80,110 120,70 S180,60 220,50 S300,30 400,10" fill="none" stroke={theme.chartLine} strokeWidth="3" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                                <path d="M0,100 C50,90 80,110 120,70 S180,60 220,50 S300,30 400,10 V200 H0 Z" fill="url(#gradientGraph)" />
+                            </svg>
+                            
+                            <div className={`absolute top-[10%] right-[10%] w-3 h-3 bg-white border-2 rounded-full shadow-lg z-10 animate-pulse ${isSimulation ? 'border-purple-500' : 'border-emerald-500'}`}></div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const MarketPlace = ({ marketData, onTrade, isSimulation, isDark, portfolio }) => {
+            const [selectedAsset, setSelectedAsset] = useState(null);
+            const [activeFilter, setActiveFilter] = useState('all');
+            const [searchQuery, setSearchQuery] = useState('');
+
+            const theme = {
+                headerBg: isDark ? 'bg-slate-800' : (isSimulation ? 'bg-purple-900' : 'bg-slate-900'),
+                headerText: isSimulation ? 'text-purple-300' : 'text-slate-400',
+                iconColor: isSimulation ? 'text-purple-800' : 'text-slate-800',
+                cardBg: isDark ? 'bg-slate-900 border-slate-800 hover:border-slate-700' : 'bg-white border-gray-100',
+                textMain: isDark ? 'text-white' : 'text-gray-900',
+                textSub: isDark ? 'text-slate-400' : 'text-gray-500',
+                iconBoxBg: isDark ? 'bg-slate-800 border-slate-700 text-white' : (isSimulation ? 'bg-purple-50 text-purple-700 border-purple-200' : 'bg-slate-50 text-slate-700 border-slate-200'),
+                buyBtn: isDark ? 'bg-slate-800 text-white hover:bg-purple-600' : (isSimulation ? 'bg-purple-200 text-purple-800 hover:bg-purple-600 hover:text-white' : 'bg-slate-800 text-white hover:bg-slate-700'),
+                inputBg: isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-gray-200 text-slate-900'
+            };
+
+            const filteredData = marketData.filter(asset => {
+                if (activeFilter === 'stocks' && asset.type !== 'stock') return false;
+                if (activeFilter === 'etfs' && asset.type !== 'etf') return false;
+                
+                const query = searchQuery.toLowerCase();
+                if (query && !asset.name.toLowerCase().includes(query) && !asset.symbol.toLowerCase().includes(query)) return false;
+
+                return true;
+            });
+
+            return (
+                <div className="px-6 py-6 animate-fade-in relative">
+                    
+                    {/* ASSET CHART MODAL */}
+                    {selectedAsset && (
+                        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-scale-up" onClick={() => setSelectedAsset(null)}>
+                            <div className={`w-full h-[70vh] rounded-3xl p-6 relative flex flex-col ${isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`} onClick={(e) => e.stopPropagation()}>
+                                <div className="flex justify-between items-start mb-6">
+                                    <div>
+                                        <div className="flex items-center gap-3">
+                                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xs border ${theme.iconBoxBg}`}>
+                                                {selectedAsset.symbol}
+                                            </div>
+                                            <div>
+                                                <h3 className="text-xl font-bold">{selectedAsset.name}</h3>
+                                                <p className={`text-sm ${selectedAsset.change >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                                                    {selectedAsset.change > 0 ? '+' : ''}{selectedAsset.change}% hoje
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <button onClick={() => setSelectedAsset(null)} className="p-2 rounded-full hover:bg-black/10 transition-colors">
+                                        <X size={24} />
+                                    </button>
+                                </div>
+                                
+                                <div className="flex-1 w-full relative bg-black/5 rounded-xl p-4 flex items-center justify-center border border-black/5">
+                                    <div className="absolute inset-0 p-8">
+                                        <svg className="w-full h-full overflow-visible" preserveAspectRatio="none">
+                                            <path d="M0,200 C50,220 100,180 150,150 S250,100 300,50" fill="none" stroke={selectedAsset.change >= 0 ? '#10b981' : '#f43f5e'} strokeWidth="3" strokeLinecap="round" />
+                                        </svg>
+                                    </div>
+                                    <p className="opacity-40 font-bold">Gráfico em Tempo Real ({selectedAsset.symbol})</p>
+                                </div>
+
+                                <div className="mt-6 flex gap-4">
+                                    {portfolio.some(p => p.symbol === selectedAsset.symbol) && (
+                                        <button 
+                                            onClick={() => { setSelectedAsset(null); onTrade(selectedAsset, 'sell'); }}
+                                            className="flex-1 bg-rose-500 text-white py-3 rounded-xl font-bold hover:bg-rose-600 transition-colors"
+                                        >
+                                            Vender
+                                        </button>
+                                    )}
+                                    <button 
+                                        onClick={() => { setSelectedAsset(null); onTrade(selectedAsset, 'buy'); }}
+                                        className="flex-1 bg-emerald-500 text-white py-3 rounded-xl font-bold hover:bg-emerald-600 transition-colors"
+                                    >
+                                        Comprar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className={`${theme.headerBg} rounded-2xl p-6 mb-6 text-white relative overflow-hidden transition-colors`}>
+                        <div className="relative z-10">
+                            <h3 className="text-xl font-bold mb-1">Mercado de Ativos 📊</h3>
+                            <p className={`${theme.headerText} text-xs`}>
+                                {isSimulation ? "Dinheiro fictício, aprendizagem real." : "ATENÇÃO: Estás a ver dados do mercado real."}
+                            </p>
+                        </div>
+                        <TrendingUp className={`absolute right-4 bottom-4 opacity-50 ${theme.iconColor}`} size={64} />
+                    </div>
+
+                    <div className="relative mb-4">
+                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
+                        <input 
+                            type="text" 
+                            placeholder="Procurar ações (Ex: Apple)..." 
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className={`w-full py-3 pl-12 pr-4 rounded-xl text-sm outline-none border focus:border-purple-500 transition-colors ${theme.inputBg}`}
+                        />
+                    </div>
+
+                    <div className="flex items-center gap-2 mb-4 overflow-x-auto no-scrollbar">
+                        <FilterChip label="Todos" active={activeFilter === 'all'} onClick={() => setActiveFilter('all')} isSim={isSimulation} isDark={isDark} />
+                        <FilterChip label="Ações" active={activeFilter === 'stocks'} onClick={() => setActiveFilter('stocks')} isSim={isSimulation} isDark={isDark} />
+                        <FilterChip label="ETFs" active={activeFilter === 'etfs'} onClick={() => setActiveFilter('etfs')} isSim={isSimulation} isDark={isDark} />
+                    </div>
+
+                    <div className="space-y-3">
+                        {filteredData.length === 0 ? (
+                            <div className="text-center py-8 opacity-50 text-sm">
+                                Nenhum ativo encontrado.
+                            </div>
+                        ) : (
+                            filteredData.map((asset) => (
+                            <div key={asset.id} className={`${theme.cardBg} p-4 rounded-xl border shadow-sm flex items-center justify-between hover:shadow-md transition-all group`}>
+                                <div className="flex items-center gap-4 cursor-pointer flex-1" onClick={() => setSelectedAsset(asset)}>
+                                <div className={`w-12 h-12 rounded-xl flex items-center justify-center font-black text-xs border transition-colors ${theme.iconBoxBg}`}>
+                                    {asset.symbol}
+                                </div>
+                                <div>
+                                    <h4 className={`font-bold text-sm ${theme.textMain}`}>{asset.name}</h4>
+                                    <div className="flex items-center gap-2 mt-1">
+                                    <span className={`text-xs font-bold ${asset.change >= 0 ? 'text-emerald-600' : 'text-rose-500'}`}>
+                                        {asset.change > 0 ? '▲' : '▼'} {Math.abs(asset.change)}%
+                                    </span>
+                                    <span className={`text-[10px] px-1.5 py-0.5 rounded border font-medium tracking-wide ${isDark ? 'bg-slate-800 border-slate-700 text-slate-400' : 'border-gray-100 bg-gray-50 text-gray-500'}`}>
+                                            {asset.risk}
+                                    </span>
+                                    </div>
+                                </div>
+                                </div>
+                            
+                                <div className="text-right flex flex-col items-end gap-2">
+                                <span className={`font-bold ${theme.textMain}`}>€{asset.price.toFixed(2)}</span>
+                                <button
+                                    onClick={() => onTrade(asset, 'buy')}
+                                    className={`text-xs font-bold px-4 py-2 rounded-lg transition-all active:scale-95 ${theme.buyBtn}`}
+                                >
+                                    {isSimulation ? "Comprar" : "Investir"}
+                                </button>
+                                </div>
+                            </div>
+                            ))
+                        )}
+                    </div>
+                    
+                    <div className={`mt-8 p-4 rounded-xl border flex gap-3 ${isDark ? 'bg-slate-800 border-slate-700' : (isSimulation ? 'bg-purple-50/50 border-purple-100' : 'bg-amber-50 border-amber-100')}`}>
+                        <Info className={`${isSimulation ? 'text-purple-500' : 'text-amber-500'} flex-shrink-0`} size={20} />
+                        <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-300' : (isSimulation ? 'text-purple-800' : 'text-amber-900')}`}>
+                        <strong>Dica do dia:</strong> {isSimulation ? "Os ETFs oferecem diversificação instantânea." : "Cuidado: No modo real, as perdas são reais. Investe com consciência."}
+                        </p>
+                    </div>
+                </div>
+            );
+        };
+
+        const Translator = ({ isDark }) => {
+            const [scanned, setScanned] = useState(false);
+            const theme = {
+                textMain: isDark ? 'text-white' : 'text-gray-900',
+                textSub: isDark ? 'text-slate-400' : 'text-gray-500',
+                cardBg: isDark ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-gray-300',
+                resultBg: isDark ? 'bg-white border-slate-800' : 'bg-white border-purple-200'
+            }
+
+            return (
+                <div className="px-6 py-6 h-full flex flex-col animate-fade-in">
+                    <div className="mb-6">
+                        <h3 className={`text-xl font-bold ${theme.textMain}`}>Descodificador 🧐</h3>
+                        <p className={`text-sm ${theme.textSub}`}>Aponta a câmara para os "termos chatos" do banco.</p>
+                    </div>
+                    {!scanned ? (
+                        <div className={`flex-1 flex flex-col items-center justify-center border-2 border-dashed rounded-3xl p-8 text-center space-y-6 relative overflow-hidden group cursor-pointer ${theme.cardBg}`} onClick={() => setScanned(true)}>
+                            <div className="absolute inset-0 bg-purple-100 opacity-0 group-hover:opacity-10 transition-opacity"></div>
+                            <div className="w-24 h-24 bg-white text-purple-500 rounded-full flex items-center justify-center mb-2 shadow-xl ring-4 ring-purple-50 group-hover:scale-110 transition-transform duration-500">
+                                <Scan size={48} />
+                            </div>
+                            <div className="relative z-10">
+                                <h4 className={`font-bold text-lg ${theme.textMain}`}>Tocar para Digitalizar</h4>
+                                <p className={`text-sm mt-2 max-w-[200px] mx-auto ${theme.textSub}`}>Reconhecemos automaticamente palavras como TANB.</p>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="animate-slide-up">
+                           <div className={`border-x border-b rounded-b-2xl p-6 shadow-2xl space-y-6 relative z-10 ${theme.resultBg}`}>
+                             <div className="pb-4 border-b border-purple-100">
+                               <h2 className="text-4xl font-black text-purple-900 tracking-tighter">TANB</h2>
+                               <p className="text-sm text-purple-500 italic mt-1 font-serif">"Taxa Anual Nominal Bruta"</p>
+                             </div>
+                             <div>
+                               <p className="text-purple-700 text-lg leading-relaxed font-medium">
+                                 Este é o lucro <strong>antes</strong> de o Estado tirar a parte dele (28%).
+                               </p>
+                             </div>
+                             <button onClick={() => setScanned(false)} className="w-full py-4 bg-purple-100 text-purple-600 font-bold rounded-xl">Digitalizar Outro</button>
+                           </div>
+                         </div>
+                    )}
+                </div>
+            );
+        };
+
+        const Library = ({ isDark, isPremium }) => {
+             const theme = {
+                textMain: isDark ? 'text-white' : 'text-gray-900',
+                textSub: isDark ? 'text-slate-400' : 'text-slate-500',
+                cardBg: isDark ? 'bg-slate-900 border-slate-800' : 'bg-white border-gray-100',
+            }
+            return (
+                <div className="px-6 py-6 animate-fade-in space-y-6">
+                    <div className="mb-6">
+                        <h3 className={`text-xl font-bold ${theme.textMain}`}>Biblioteca 📚</h3>
+                        <p className={`text-sm ${theme.textSub}`}>O teu conhecimento é o teu maior ativo.</p>
+                    </div>
+                    
+                     {/* CORREÇÃO: Secção Gratuita com conteúdo */}
+                     <div>
+                        <h4 className={`text-xs font-bold uppercase tracking-wider mb-3 ${theme.textSub}`}>Básico (Disponível)</h4>
+                        <div className="space-y-3">
+                             <div className={`${theme.cardBg} p-4 rounded-xl border shadow-sm flex items-center gap-4 hover:shadow-md transition-all cursor-pointer`}>
+                                <div className="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center"><FileText size={20} /></div>
+                                <div><h5 className={`font-bold text-sm ${theme.textMain}`}>O que é um ETF?</h5><p className={`text-xs ${theme.textSub}`}>Leitura • 3 min</p></div>
+                            </div>
+                            <div className={`${theme.cardBg} p-4 rounded-xl border shadow-sm flex items-center gap-4 hover:shadow-md transition-all cursor-pointer`}>
+                                <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center"><PlayCircle size={20} /></div>
+                                <div><h5 className={`font-bold text-sm ${theme.textMain}`}>Juros Compostos</h5><p className={`text-xs ${theme.textSub}`}>Vídeo • 5 min</p></div>
+                            </div>
+                        </div>
+                    </div>
+
+                     {/* Secção Premium com conteúdo restaurado */}
+                     <div>
+                        <h4 className={`text-xs font-bold uppercase tracking-wider mb-3 flex items-center gap-2 ${theme.textSub}`}>Premium {isPremium ? '(Desbloqueado 🔓)' : '(Bloqueado 🔒)'}</h4>
+                        <div className="space-y-3 relative">
+                            {!isPremium && (
+                                <div className="absolute inset-0 z-10 backdrop-blur-[2px] bg-white/10 flex flex-col items-center justify-center text-center p-4">
+                                    <div className="bg-white/90 p-4 rounded-2xl shadow-xl border border-purple-100">
+                                        <Lock size={24} className="text-purple-600 mx-auto mb-2" />
+                                        <h5 className="font-bold text-slate-900 text-sm">Conteúdo Exclusivo</h5>
+                                    </div>
+                                </div>
+                            )}
+                            <div className={`${theme.cardBg} p-4 rounded-xl border shadow-sm flex items-center gap-4 ${!isPremium ? 'opacity-50 filter blur-[1px]' : ''}`}>
+                                <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center"><FileText size={20} /></div>
+                                <div className="flex-1"><h5 className={`font-bold text-sm ${theme.textMain}`}>Análise Técnica</h5></div>
+                            </div>
+                            {/* CORREÇÃO: Restaurado Crise 2008 */}
+                            <div className={`${theme.cardBg} p-4 rounded-xl border shadow-sm flex items-center gap-4 ${!isPremium ? 'opacity-50 filter blur-[1px]' : ''}`}>
+                                <div className="w-10 h-10 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center"><Activity size={20} /></div>
+                                <div className="flex-1"><h5 className={`font-bold text-sm ${theme.textMain}`}>Caso de Estudo: Crise 2008</h5><p className={`text-xs ${theme.textSub}`}>Deep Dive</p></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const Profile = ({ isSimulationMode, setIsSimulationMode, isDarkMode, setIsDarkMode, isPremium, setIsPremium, openChat }) => {
+            const [showPremiumModal, setShowPremiumModal] = useState(false);
+            const theme = {
+                textMain: isDarkMode ? 'text-white' : 'text-gray-900',
+                textSub: isDarkMode ? 'text-slate-400' : 'text-gray-500',
+                cardBg: isDarkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-gray-100',
+            }
+            const handleSubscribe = () => {
+                setIsPremium(true);
+                setShowPremiumModal(false);
+            }
+
+            return (
+                <div className="px-6 py-6 animate-fade-in pb-12">
+                    <div className="text-center mb-8 relative">
+                        <div className="w-28 h-28 bg-gradient-to-tr from-gray-200 to-gray-100 rounded-full mx-auto mb-4 border-4 border-white shadow-xl overflow-hidden relative">
+                            <User size={48} className="absolute inset-0 m-auto text-gray-400" />
+                        </div>
+                        <h3 className={`text-xl font-bold mt-6 ${theme.textMain}`}>Shadow Initiate</h3>
+                        <p className={`${isPremium ? 'text-amber-600 bg-amber-100' : 'text-purple-600 bg-purple-100'} text-xs font-bold uppercase tracking-wide inline-block px-2 py-1 rounded-md mt-2`}>
+                            {isPremium ? "Membro Premium 🌟" : "Membro Básico"}
+                        </p>
+                    </div>
+                    
+                     {/* Controlos */}
+                     <div className={`${theme.cardBg} rounded-2xl p-4 shadow-sm border mb-4 flex items-center justify-between`}>
+                         <div className="flex items-center gap-3">
+                             <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors duration-500 ${isSimulationMode ? 'bg-purple-100 text-purple-600' : 'bg-rose-100 text-rose-600'}`}>
+                                 {isSimulationMode ? <Shield size={20} /> : <AlertTriangle size={20} />}
+                             </div>
+                             <div>
+                                 <h4 className={`font-bold text-sm ${theme.textMain}`}>Modo Simulador</h4>
+                                 <p className={`text-[10px] ${theme.textSub}`}>{isSimulationMode ? "Ativado (Sem risco)" : "Desativado (Mercado Real)"}</p>
+                             </div>
+                         </div>
+                         <button onClick={() => setIsSimulationMode(!isSimulationMode)} className={`relative w-14 h-8 rounded-full transition-colors duration-500 ease-in-out focus:outline-none ${isSimulationMode ? 'bg-purple-500' : 'bg-slate-300'}`}>
+                             <span className={`absolute left-1 top-1 w-6 h-6 bg-white rounded-full shadow-md transform transition-transform duration-300 ease-out ${isSimulationMode ? 'translate-x-6' : 'translate-x-0'}`} />
+                         </button>
+                      </div>
+
+                      <div className={`${theme.cardBg} rounded-2xl p-4 shadow-sm border mb-8 flex items-center justify-between`}>
+                         <div className="flex items-center gap-3">
+                             <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors duration-500 ${isDarkMode ? 'bg-slate-700 text-yellow-300' : 'bg-sky-100 text-sky-500'}`}>
+                                 {isDarkMode ? <Moon size={20} /> : <Sun size={20} />}
+                             </div>
+                             <div>
+                                 <h4 className={`font-bold text-sm ${theme.textMain}`}>Modo Escuro</h4>
+                             </div>
+                         </div>
+                         <button onClick={() => setIsDarkMode(!isDarkMode)} className={`relative w-14 h-8 rounded-full transition-colors duration-500 ease-in-out focus:outline-none ${isDarkMode ? 'bg-indigo-500' : 'bg-slate-300'}`}>
+                             <span className={`absolute left-1 top-1 w-6 h-6 bg-white rounded-full shadow-md transform transition-transform duration-300 ease-out ${isDarkMode ? 'translate-x-6' : 'translate-x-0'}`} />
+                         </button>
+                      </div>
+
+                      {/* Botão Chat - CORREÇÃO: Contraste melhorado no modo escuro */}
+                      <div className="mb-8">
+                          <h4 className={`font-bold text-sm uppercase tracking-wide mb-4 ${theme.textMain}`}>Suporte Especializado</h4>
+                          <button disabled={!isPremium} onClick={openChat} 
+                            className={`w-full p-4 rounded-xl border flex items-center gap-4 transition-all text-left relative overflow-hidden group
+                                ${isPremium 
+                                    ? (isDarkMode ? 'bg-emerald-900/40 border-emerald-700 text-white hover:bg-emerald-900/60' : 'bg-emerald-50 border-emerald-100 text-slate-900 hover:bg-emerald-100')
+                                    : (isDarkMode ? 'bg-slate-800 border-slate-700 text-slate-400 opacity-70' : 'bg-slate-50 border-slate-100 text-slate-500 opacity-70')
+                                }
+                            `}
+                          >
+                              <div className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${isPremium ? 'bg-emerald-500 text-white' : 'bg-slate-300 text-slate-500'}`}>
+                                  {isPremium ? <Headphones size={24} /> : <Lock size={24} />}
+                              </div>
+                              <div>
+                                  <h5 className="font-bold text-sm flex items-center gap-2">
+                                      Chat Financeiro
+                                      {isPremium && <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>}
+                                  </h5>
+                                  <p className="text-xs opacity-80">
+                                      {isPremium ? "Especialista online." : "Exclusivo Premium."}
+                                  </p>
+                              </div>
+                          </button>
+                      </div>
+
+                      {/* Botão Premium */}
+                      {!isPremium && (
+                        <button onClick={() => setShowPremiumModal(true)} className="w-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold py-3.5 rounded-xl shadow-lg">
+                            Tornar Premium (€4,99/mês)
+                        </button>
+                      )}
+
+                      {/* Modal Premium */}
+                      {showPremiumModal && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-purple-900/80 backdrop-blur-sm animate-fade-in">
+                            <div className={`rounded-3xl p-6 w-full max-w-sm relative shadow-2xl animate-scale-up border-2 bg-white`}>
+                                <button onClick={() => setShowPremiumModal(false)} className="absolute top-4 right-4"><X size={16} /></button>
+                                <div className="text-center mb-6">
+                                    <h3 className="text-2xl font-black text-purple-900">Shadow Premium</h3>
+                                    <p className="text-sm text-purple-500">Desbloqueia Chat e Biblioteca</p>
+                                </div>
+                                <button onClick={handleSubscribe} className="w-full bg-purple-900 text-white font-bold py-4 rounded-xl shadow-xl active:scale-95 transition-transform">Subscrever agora • €4,99</button>
+                            </div>
+                        </div>
+                      )}
+                </div>
+            );
+        };
+
+        const TradeModal = ({ asset, type, onClose, onExecute, isDark, portfolio }) => {
+            const [mode, setMode] = useState('amount');
+            const [inputValue, setInputValue] = useState('');
+            const ownedAsset = portfolio.find(p => p.symbol === asset.symbol);
+            const ownedQuantity = ownedAsset ? ownedAsset.quantity : 0;
+            const price = asset.price;
+            let quantity = 0;
+            let cost = 0;
+
+            if (mode === 'amount') {
+                cost = parseFloat(inputValue) || 0;
+                quantity = cost / price;
+            } else {
+                quantity = parseFloat(inputValue) || 0;
+                cost = quantity * price;
+            }
+
+            const handleSetMax = () => {
+                setMode('units');
+                setInputValue(ownedQuantity.toString());
+            };
+
+            const theme = {
+                bg: isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900',
+                input: isDark ? 'bg-slate-800 border-slate-700' : 'bg-slate-50 border-slate-200'
+            };
+
+            return (
+                <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center p-4 animate-fade-in" onClick={onClose}>
+                    <div className={`w-full max-w-sm rounded-3xl p-6 ${theme.bg} animate-slide-up`} onClick={e => e.stopPropagation()}>
+                        <div className="flex justify-between items-center mb-6">
+                            <div><h3 className="text-xl font-bold">{type === 'buy' ? 'Comprar' : 'Vender'} {asset.symbol}</h3><p className="text-sm opacity-60">Preço: €{price.toFixed(2)}</p></div>
+                            <button onClick={onClose}><X size={24} /></button>
+                        </div>
+                         <div className="flex bg-slate-100/10 p-1 rounded-xl mb-6 border border-slate-500/20">
+                            <button onClick={() => setMode('amount')} className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${mode === 'amount' ? 'bg-purple-600 text-white' : 'opacity-60'}`}><DollarSign size={14} className="inline"/> Valor (€)</button>
+                            <button onClick={() => setMode('units')} className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all ${mode === 'units' ? 'bg-purple-600 text-white' : 'opacity-60'}`}><Hash size={14} className="inline"/> Unidades</button>
+                        </div>
+                        <div className="mb-6 relative">
+                            <input type="number" value={inputValue} onChange={(e) => setInputValue(e.target.value)} className={`w-full p-4 text-2xl font-bold rounded-2xl outline-none border-2 focus:border-purple-500 transition-colors ${theme.input}`} />
+                            <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold opacity-40 flex items-center gap-2">
+                                {type === 'sell' && <button onClick={handleSetMax} className="text-[10px] bg-purple-600 text-white px-2 py-1 rounded">MAX</button>}
+                            </span>
+                        </div>
+                        <div className="bg-slate-500/10 p-4 rounded-xl mb-6 text-sm space-y-2">
+                            <div className="flex justify-between"><span>Quantidade:</span><span className="font-bold">{quantity.toFixed(4)}</span></div>
+                            <div className="flex justify-between"><span>Total:</span><span className="font-bold">€{cost.toFixed(2)}</span></div>
+                        </div>
+                        <button onClick={() => onExecute(asset, quantity, cost, type)} disabled={!cost || cost <= 0} className={`w-full py-4 rounded-xl font-bold text-lg shadow-lg active:scale-95 transition-all ${type === 'buy' ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>Confirmar</button>
+                    </div>
+                </div>
+            );
+        };
+
+        const ExpertChat = ({ onClose, isDark }) => {
+            const [messages, setMessages] = useState([{ id: 1, sender: 'bot', text: "Olá! Sou o teu especialista financeiro." }]);
+            const [input, setInput] = useState("");
+            const endRef = useRef(null);
+            const handleSend = () => {
+                if (!input.trim()) return;
+                setMessages(prev => [...prev, { id: Date.now(), sender: 'user', text: input }]);
+                setInput("");
+                setTimeout(() => {
+                    setMessages(prev => [...prev, { id: Date.now()+1, sender: 'bot', text: "Sugiro manteres o foco em ETFs diversificados." }]);
+                    endRef.current?.scrollIntoView({ behavior: "smooth" });
+                }, 1000);
+            };
+            const theme = { bg: isDark ? 'bg-slate-900 text-white' : 'bg-white text-slate-900', chatBg: isDark ? 'bg-slate-800' : 'bg-slate-50' };
+
+            return (
+                <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-4" onClick={onClose}>
+                    <div className={`w-full max-w-sm h-[500px] rounded-3xl flex flex-col shadow-2xl overflow-hidden ${theme.bg}`} onClick={e => e.stopPropagation()}>
+                        <div className="p-4 border-b flex justify-between items-center"><h4 className="font-bold">Especialista Shadow</h4><button onClick={onClose}><X size={20}/></button></div>
+                        <div className={`flex-1 p-4 overflow-y-auto space-y-4 ${theme.chatBg}`}>
+                            {messages.map(msg => (
+                                <div key={msg.id} className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}>
+                                    <div className={`max-w-[80%] p-3 rounded-2xl text-sm ${msg.sender === 'user' ? 'bg-purple-600 text-white' : 'bg-white text-slate-800'}`}>{msg.text}</div>
+                                </div>
+                            ))}
+                            <div ref={endRef} />
+                        </div>
+                        <div className="p-4 border-t flex gap-2">
+                            <input type="text" value={input} onChange={(e) => setInput(e.target.value)} className={`flex-1 p-3 rounded-xl text-sm outline-none ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} placeholder="Mensagem..." />
+                            <button onClick={handleSend} className="p-3 bg-purple-600 text-white rounded-xl"><Send size={18}/></button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(React.createElement(ShadowWalletApp));
+    </script>
+</body>
+</html>
